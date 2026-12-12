@@ -1,0 +1,57 @@
+import { Capacitor } from "@capacitor/core";
+import { Directory, Encoding, Filesystem } from "@capacitor/filesystem";
+import { Share } from "@capacitor/share";
+
+export const isNativeApp = () => Capacitor.isNativePlatform();
+
+function downloadInBrowser(fileName, data, mimeType) {
+  const blob = new Blob([data], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+export async function saveOrShareFile({
+  fileName,
+  data,
+  mimeType,
+  title,
+  text,
+  base64 = false
+}) {
+  if (!fileName || typeof data !== "string") {
+    throw new Error("The file could not be prepared for export.");
+  }
+
+  if (!isNativeApp()) {
+    downloadInBrowser(fileName, data, mimeType);
+    return { method: "download" };
+  }
+
+  await Filesystem.writeFile({
+    path: fileName,
+    data,
+    directory: Directory.Cache,
+    recursive: true,
+    ...(base64 ? {} : { encoding: Encoding.UTF8 })
+  });
+
+  const { uri } = await Filesystem.getUri({
+    directory: Directory.Cache,
+    path: fileName
+  });
+
+  await Share.share({
+    title: title || fileName,
+    text: text || "",
+    url: uri,
+    dialogTitle: title || "Share file"
+  });
+
+  return { method: "share", uri };
+}
