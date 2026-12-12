@@ -1,7 +1,33 @@
 // Firebase connection for the Basketball Practice Planner.
-// Uses browser ES modules so this static GitHub Pages app needs no npm/build step.
-const FIREBASE_VERSION = "13.3.0";
-const FIREBASE_BASE = "https://www.gstatic.com/firebasejs/" + FIREBASE_VERSION;
+// Android uses native Google sign-in, then exchanges its ID token with the
+// Firebase JavaScript SDK so the existing Firestore sync remains unchanged.
+
+import { Capacitor } from "@capacitor/core";
+import { FirebaseAuthentication } from "@capacitor-firebase/authentication";
+import { initializeApp } from "firebase/app";
+import {
+  getAuth,
+  initializeAuth,
+  indexedDBLocalPersistence,
+  browserLocalPersistence,
+  setPersistence,
+  onAuthStateChanged,
+  GoogleAuthProvider,
+  signInWithCredential,
+  signInWithPopup,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  sendPasswordResetEmail,
+  signOut
+} from "firebase/auth";
+import {
+  getFirestore,
+  doc,
+  getDoc,
+  setDoc,
+  onSnapshot,
+  serverTimestamp
+} from "firebase/firestore";
 
 const firebaseConfig = {
   apiKey: "AIzaSyDX06_qZyVXmgaw-L4vdxk9hgqfhDLtHQg",
@@ -15,77 +41,73 @@ const firebaseConfig = {
 
 let servicesPromise = null;
 
-async function loadFirebaseModules() {
+export async function initializeCloud() {
   if (!servicesPromise) {
-    servicesPromise = Promise.all([
-      import(FIREBASE_BASE + "/firebase-app.js"),
-      import(FIREBASE_BASE + "/firebase-auth.js"),
-      import(FIREBASE_BASE + "/firebase-firestore.js")
-    ]).catch(error => {
+    servicesPromise = (async () => {
+      const app = initializeApp(firebaseConfig);
+      const native = Capacitor.isNativePlatform();
+      const auth = native
+        ? initializeAuth(app, { persistence: indexedDBLocalPersistence })
+        : getAuth(app);
+      if (!native) await setPersistence(auth, browserLocalPersistence);
+      const db = getFirestore(app);
+      const plannerDocument = userId => doc(db, "users", userId, "planner", "state");
+
+      return {
+        auth,
+        onAuthStateChanged: callback => onAuthStateChanged(auth, callback),
+
+        signInGoogle: async () => {
+          if (native) {
+            const result = await FirebaseAuthentication.signInWithGoogle();
+            const idToken = result.credential?.idToken;
+            if (!idToken) throw new Error("Google sign-in did not return an ID token.");
+            return signInWithCredential(auth, GoogleAuthProvider.credential(idToken));
+          }
+          return signInWithPopup(auth, new GoogleAuthProvider());
+        },
+
+        signInEmail: (email, password) =>
+          signInWithEmailAndPassword(auth, email, password),
+
+        createEmailAccount: (email, password) =>
+          createUserWithEmailAndPassword(auth, email, password),
+
+        sendPasswordReset: email => sendPasswordResetEmail(auth, email),
+
+        signOut: async () => {
+          if (native) await FirebaseAuthentication.signOut();
+          return signOut(auth);
+        },
+
+        getPlannerState: async userId => {
+          const snapshot = await getDoc(plannerDocument(userId));
+          return snapshot.exists() ? snapshot.data() : null;
+        },
+
+        savePlannerState: (userId, state, clientId) =>
+          setDoc(plannerDocument(userId), {
+            schemaVersion: 1,
+            state,
+            clientId,
+            updatedAt: serverTimestamp(),
+            updatedAtClient: new Date().toISOString()
+          }),
+
+        watchPlannerState: (userId, onChange, onError) =>
+          onSnapshot(
+            plannerDocument(userId),
+            { includeMetadataChanges: true },
+            snapshot => {
+              if (snapshot.exists()) onChange(snapshot.data(), snapshot.metadata);
+            },
+            onError
+          )
+      };
+    })().catch(error => {
       servicesPromise = null;
       throw error;
     });
   }
   return servicesPromise;
-}
-
-export async function initializeCloud() {
-  const [appSdk, authSdk, firestoreSdk] = await loadFirebaseModules();
-  const app = appSdk.initializeApp(firebaseConfig);
-  const auth = authSdk.getAuth(app);
-  const db = firestoreSdk.getFirestore(app);
-
-  await authSdk.setPersistence(auth, authSdk.browserLocalPersistence);
-
-  const plannerDocument = userId =>
-    firestoreSdk.doc(db, "users", userId, "planner", "state");
-
-  return {
-    auth,
-    onAuthStateChanged: callback =>
-      authSdk.onAuthStateChanged(auth, callback),
-
-    signInGoogle: async () => {
-      const provider = new authSdk.GoogleAuthProvider();
-      // GitHub Pages cannot host Firebase's same-origin redirect helper.
-      // Use a user-initiated popup on every device to avoid third-party
-      // storage restrictions that can break mobile redirect sign-in.
-      return authSdk.signInWithPopup(auth, provider);
-    },
-
-    signInEmail: (email, password) =>
-      authSdk.signInWithEmailAndPassword(auth, email, password),
-
-    createEmailAccount: (email, password) =>
-      authSdk.createUserWithEmailAndPassword(auth, email, password),
-
-    sendPasswordReset: email =>
-      authSdk.sendPasswordResetEmail(auth, email),
-
-    signOut: () => authSdk.signOut(auth),
-
-    getPlannerState: async userId => {
-      const snapshot = await firestoreSdk.getDoc(plannerDocument(userId));
-      return snapshot.exists() ? snapshot.data() : null;
-    },
-
-    savePlannerState: (userId, state, clientId) =>
-      firestoreSdk.setDoc(plannerDocument(userId), {
-        schemaVersion: 1,
-        state,
-        clientId,
-        updatedAt: firestoreSdk.serverTimestamp(),
-        updatedAtClient: new Date().toISOString()
-      }),
-
-    watchPlannerState: (userId, onChange, onError) =>
-      firestoreSdk.onSnapshot(
-        plannerDocument(userId),
-        { includeMetadataChanges: true },
-        (snapshot) => {
-          if (snapshot.exists()) onChange(snapshot.data(), snapshot.metadata);
-        },
-        onError
-      )
-  };
 }
