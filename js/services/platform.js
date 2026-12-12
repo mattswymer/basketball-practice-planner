@@ -4,8 +4,17 @@ import { Share } from "@capacitor/share";
 
 export const isNativeApp = () => Capacitor.isNativePlatform();
 
-function downloadInBrowser(fileName, data, mimeType) {
-  const blob = new Blob([data], { type: mimeType });
+function downloadInBrowser(fileName, data, mimeType, base64 = false) {
+  let content = data;
+  if (base64) {
+    const binary = atob(data);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index++) {
+      bytes[index] = binary.charCodeAt(index);
+    }
+    content = bytes;
+  }
+  const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -29,7 +38,7 @@ export async function saveOrShareFile({
   }
 
   if (!isNativeApp()) {
-    downloadInBrowser(fileName, data, mimeType);
+    downloadInBrowser(fileName, data, mimeType, base64);
     return { method: "download" };
   }
 
