@@ -58,7 +58,7 @@ export async function saveOrShareFile({
   await Share.share({
     title: title || fileName,
     text: text || "",
-    url: uri,
+    files: [uri],
     dialogTitle: title || "Share file"
   });
 
