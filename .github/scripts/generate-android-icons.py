@@ -31,9 +31,16 @@ for folder, size in DENSITIES.items():
     icon.save(destination / "ic_launcher.png", optimize=True)
     icon.save(destination / "ic_launcher_round.png", optimize=True)
 
-# Android adaptive icons use the same artwork, clipped to the device's icon mask.
+# Adaptive icon foregrounds are displayed inside Android's mask-safe area.
+# Crop away some of the source's outer blue canvas so the basketball remains
+# a useful size after the launcher applies its circular/squircle mask.
 foreground_dir = ANDROID_RES / "mipmap-xxxhdpi"
-foreground = source.resize((432, 432), Image.Resampling.LANCZOS)
+width, height = source.size
+side = int(min(width, height) * 0.88)
+left = (width - side) // 2
+top = (height - side) // 2
+foreground = source.crop((left, top, left + side, top + side))
+foreground = foreground.resize((432, 432), Image.Resampling.LANCZOS)
 foreground.save(foreground_dir / "ic_launcher_foreground.png", optimize=True)
 
 adaptive_dir = ANDROID_RES / "mipmap-anydpi-v26"
