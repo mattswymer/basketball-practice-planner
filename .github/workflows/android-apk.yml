@@ -53,6 +53,18 @@ jobs:
           mkdir -p android/app
           printf '%s' "$FIREBASE_ANDROID_GOOGLE_SERVICES_JSON" | base64 --decode > android/app/google-services.json
           python3 - <<'PY'
+          import json
+          from pathlib import Path
+          config = json.loads(Path("android/app/google-services.json").read_text())
+          expected_package = "com.mattswymer.basketballpracticeplanner"
+          clients = config["client"]
+          assert any(c["client_info"]["android_client_info"]["package_name"] == expected_package for c in clients), "Android package name missing from google-services.json"
+          oauth = [o for c in clients for o in c.get("oauth_client", [])]
+          assert any(o.get("client_type") == 1 and o.get("android_info", {}).get("certificate_hash", "").lower() == "0145a91d8fa8c0ca0ebeffcb0f21df4d8cdaddb2" for o in oauth), "Registered Android OAuth client/SHA-1 missing"
+          assert any(o.get("client_type") == 3 for o in oauth), "Web OAuth client missing"
+          print("Firebase OAuth configuration verified: package, Android SHA-1, and web client are present.")
+          PY
+          python3 - <<'PY'
           from pathlib import Path
           p = Path("android/variables.gradle")
           s = p.read_text()
