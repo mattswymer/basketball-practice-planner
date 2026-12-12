@@ -31,38 +31,24 @@ for folder, size in DENSITIES.items():
     icon.save(destination / "ic_launcher.png", optimize=True)
     icon.save(destination / "ic_launcher_round.png", optimize=True)
 
-# Adaptive icon foregrounds are displayed inside Android's mask-safe area.
-# Crop away some of the source's outer blue canvas so the basketball remains
-# a useful size after the launcher applies its circular/squircle mask.
-foreground_dir = ANDROID_RES / "mipmap-xxxhdpi"
-width, height = source.size
-side = int(min(width, height) * 0.88)
-left = (width - side) // 2
-top = (height - side) // 2
-foreground = source.crop((left, top, left + side, top + side))
-foreground = foreground.resize((432, 432), Image.Resampling.LANCZOS)
-foreground.save(foreground_dir / "ic_launcher_foreground.png", optimize=True)
-
+# Keep the supplied square artwork intact as the adaptive background layer.
+# Android scales this layer to the full icon mask; putting the full image in the
+# foreground would shrink it into the smaller foreground safe area.
 adaptive_dir = ANDROID_RES / "mipmap-anydpi-v26"
 adaptive_dir.mkdir(parents=True, exist_ok=True)
+adaptive_background = source.resize((432, 432), Image.Resampling.LANCZOS)
+adaptive_background.save(ANDROID_RES / "mipmap-xxxhdpi" / "planner_launcher_background.png", optimize=True)
+
+transparent_foreground = Image.new("RGBA", (432, 432), (0, 0, 0, 0))
+transparent_foreground.save(ANDROID_RES / "mipmap-xxxhdpi" / "planner_launcher_foreground.png", optimize=True)
+
 adaptive_xml = """<?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/planner_icon_background" />
-    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+    <background android:drawable="@mipmap/planner_launcher_background" />
+    <foreground android:drawable="@mipmap/planner_launcher_foreground" />
 </adaptive-icon>
 """
 for name in ("ic_launcher.xml", "ic_launcher_round.xml"):
     (adaptive_dir / name).write_text(adaptive_xml, encoding="utf-8")
-
-values_dir = ANDROID_RES / "values"
-values_dir.mkdir(parents=True, exist_ok=True)
-(values_dir / "planner_icon_background.xml").write_text(
-    f'''<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <color name="planner_icon_background">{BACKGROUND}</color>
-</resources>
-''',
-    encoding="utf-8",
-)
 
 print("Generated Android launcher icons for mdpi through xxxhdpi and adaptive icons.")
