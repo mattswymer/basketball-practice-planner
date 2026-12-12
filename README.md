@@ -1,6 +1,6 @@
 # Basketball Practice Planner
 
-A mobile-first basketball practice planner built with static HTML, CSS, and JavaScript. No build step or backend is required. Data is stored locally in the browser.
+A mobile-first basketball practice planner built with static HTML, CSS, and JavaScript. The web app is served as a static site; Firebase Authentication and Cloud Firestore provide account-based sync, while local storage keeps a copy on the current device.
 
 **Live app:** https://mattswymer.github.io/basketball-practice-planner/
 
@@ -34,7 +34,7 @@ A rotation contains multiple stations. Groups begin at different stations and mo
 - Equipment totals account for per-player quantities and simultaneous station activities.
 - PDF exports include schedule timing, skills, equipment, notes, and instructions.
 - JSON backups include teams, players, plans, drills, skills, colors, and group assignments.
-- Without signing in, data remains local to the current browser/device. Keep a downloaded JSON backup before restoring or moving data.
+- Keep a downloaded JSON backup before restoring or moving data.
 
 ## Project structure
 | Path | Purpose |
