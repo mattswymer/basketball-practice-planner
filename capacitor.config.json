@@ -1,0 +1,9 @@
+{
+  "appId": "com.mattswymer.basketballpracticeplanner",
+  "appName": "Basketball Practice Planner",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  }
+}
