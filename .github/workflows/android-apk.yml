@@ -42,6 +42,11 @@ jobs:
       - name: Generate Android project
         run: npx cap add android
 
+      - name: Generate Android launcher icons
+        run: |
+          python3 -m pip install --user pillow
+          python3 .github/scripts/generate-android-icons.py
+
       - name: Configure Firebase Android resources
         env:
           FIREBASE_ANDROID_GOOGLE_SERVICES_JSON: ${{ secrets.FIREBASE_ANDROID_GOOGLE_SERVICES_JSON }}
