@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - android-apk
+      - android-google-auth
   workflow_dispatch:
 
 permissions:
@@ -28,20 +29,61 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Prepare web app
+      - name: Prepare web app and dependencies
         run: |
           mkdir -p www
           cp index.html www/
           cp -R css js icons vendor www/
           cp manifest.webmanifest service-worker.js www/
           npm init -y
-          npm install --no-save @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          npm install --no-save @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor-firebase/authentication@7 firebase@11 esbuild
+          npx esbuild js/app.js --bundle --format=esm --outfile=www/app.bundle.js
 
       - name: Generate Android project
         run: npx cap add android
 
+      - name: Configure Firebase Android resources
+        env:
+          FIREBASE_ANDROID_GOOGLE_SERVICES_JSON: ${{ secrets.FIREBASE_ANDROID_GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$FIREBASE_ANDROID_GOOGLE_SERVICES_JSON" ]; then
+            echo "::error::Add the FIREBASE_ANDROID_GOOGLE_SERVICES_JSON repository secret."
+            exit 1
+          fi
+          mkdir -p android/app
+          printf '%s' "$FIREBASE_ANDROID_GOOGLE_SERVICES_JSON" | base64 --decode > android/app/google-services.json
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/variables.gradle")
+          s = p.read_text()
+          if "rgcfaIncludeGoogle" not in s:
+              s = s.replace("ext {", "ext {\n    rgcfaIncludeGoogle = true\n    androidxCredentialsVersion = '1.3.0'", 1)
+          p.write_text(s)
+          p = Path("android/build.gradle")
+          s = p.read_text()
+          if "com.google.gms:google-services" not in s:
+              s = s.replace("dependencies {", "dependencies {\n        classpath 'com.google.gms:google-services:4.4.2'", 1)
+          p.write_text(s)
+          p = Path("android/app/build.gradle")
+          s = p.read_text()
+          if "com.google.gms.google-services" not in s:
+              s += "\napply plugin: 'com.google.gms.google-services'\n"
+          p.write_text(s)
+          PY
+
       - name: Copy app into Android project
         run: npx cap sync android
+
+      - name: Configure stable debug signing key
+        env:
+          ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$ANDROID_DEBUG_KEYSTORE_BASE64" ]; then
+            echo "::error::Add the ANDROID_DEBUG_KEYSTORE_BASE64 repository secret."
+            exit 1
+          fi
+          mkdir -p "$HOME/.android"
+          printf '%s' "$ANDROID_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
 
       - name: Build debug APK
         run: |
