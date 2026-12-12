@@ -40,7 +40,7 @@ adaptive_dir = ANDROID_RES / "mipmap-anydpi-v26"
 adaptive_dir.mkdir(parents=True, exist_ok=True)
 adaptive_xml = """<?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/ic_launcher_background" />
+    <background android:drawable="@color/planner_icon_background" />
     <foreground android:drawable="@mipmap/ic_launcher_foreground" />
 </adaptive-icon>
 """
@@ -49,10 +49,10 @@ for name in ("ic_launcher.xml", "ic_launcher_round.xml"):
 
 values_dir = ANDROID_RES / "values"
 values_dir.mkdir(parents=True, exist_ok=True)
-(values_dir / "ic_launcher_background.xml").write_text(
+(values_dir / "planner_icon_background.xml").write_text(
     f'''<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">{BACKGROUND}</color>
+    <color name="planner_icon_background">{BACKGROUND}</color>
 </resources>
 ''',
     encoding="utf-8",
