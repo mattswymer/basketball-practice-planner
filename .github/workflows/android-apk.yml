@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - android-apk
+      - android-google-auth
   workflow_dispatch:
 
 permissions:
@@ -28,26 +29,109 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Prepare web app
+      - name: Prepare web app and dependencies
         run: |
           mkdir -p www
           cp index.html www/
           cp -R css js icons vendor www/
           cp manifest.webmanifest service-worker.js www/
           npm init -y
-          npm install --no-save @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor-firebase/authentication@7 firebase@11 esbuild
+          npx esbuild js/app.js --bundle --format=esm --outfile=www/app.bundle.js
 
       - name: Generate Android project
         run: npx cap add android
 
+      - name: Generate Android launcher icons
+        run: |
+          python3 -m venv /tmp/icon-env
+          /tmp/icon-env/bin/pip install pillow
+          /tmp/icon-env/bin/python .github/scripts/generate-android-icons.py
+
+      - name: Configure Firebase Android resources
+        env:
+          FIREBASE_ANDROID_GOOGLE_SERVICES_JSON: ${{ secrets.FIREBASE_ANDROID_GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$FIREBASE_ANDROID_GOOGLE_SERVICES_JSON" ]; then
+            echo "::error::Add the FIREBASE_ANDROID_GOOGLE_SERVICES_JSON repository secret."
+            exit 1
+          fi
+          mkdir -p android/app
+          printf '%s' "$FIREBASE_ANDROID_GOOGLE_SERVICES_JSON" | base64 --decode > android/app/google-services.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          config = json.loads(Path("android/app/google-services.json").read_text())
+          expected_package = "com.mattswymer.basketballpracticeplanner"
+          clients = config["client"]
+          assert any(c["client_info"]["android_client_info"]["package_name"] == expected_package for c in clients), "Android package name missing from google-services.json"
+          oauth = [o for c in clients for o in c.get("oauth_client", [])]
+          assert any(o.get("client_type") == 1 and o.get("android_info", {}).get("certificate_hash", "").lower() == "0145a91d8fa8c0ca0ebeffcb0f21df4d8cdaddb2" for o in oauth), "Registered Android OAuth client/SHA-1 missing"
+          assert any(o.get("client_type") == 3 for o in oauth), "Web OAuth client missing"
+          print("Firebase OAuth configuration verified: package, Android SHA-1, and web client are present.")
+          PY
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/variables.gradle")
+          s = p.read_text()
+          if "rgcfaIncludeGoogle" not in s:
+              s = s.replace("ext {", "ext {\n    rgcfaIncludeGoogle = true\n    androidxCredentialsVersion = '1.3.0'", 1)
+          p.write_text(s)
+          p = Path("android/build.gradle")
+          s = p.read_text()
+          if "com.google.gms:google-services" not in s:
+              s = s.replace("dependencies {", "dependencies {\n        classpath 'com.google.gms:google-services:4.4.2'", 1)
+          p.write_text(s)
+          p = Path("android/app/build.gradle")
+          s = p.read_text()
+          if "com.google.gms.google-services" not in s:
+              s += "\napply plugin: 'com.google.gms.google-services'\n"
+          if 'storeFile file("debug.keystore")' not in s:
+              s = s.replace(
+                  "android {",
+                  """android {
+              signingConfigs {
+                  debug {
+                      storeFile file("debug.keystore")
+                      storePassword "android"
+                      keyAlias "androiddebugkey"
+                      keyPassword "android"
+                  }
+              }
+          """,
+                  1
+              )
+          p.write_text(s)
+          PY
+
       - name: Copy app into Android project
         run: npx cap sync android
+
+      - name: Configure stable debug signing key
+        env:
+          ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$ANDROID_DEBUG_KEYSTORE_BASE64" ]; then
+            echo "::error::Add the ANDROID_DEBUG_KEYSTORE_BASE64 repository secret."
+            exit 1
+          fi
+          mkdir -p "$HOME/.android" android/app
+          printf '%s' "$ANDROID_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
+          cp "$HOME/.android/debug.keystore" android/app/debug.keystore
+          echo "Signing certificate configured:"
+          keytool -list -v -keystore android/app/debug.keystore -alias androiddebugkey -storepass android -keypass android | grep 'SHA1:'
 
       - name: Build debug APK
         run: |
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug
+
+      - name: Verify APK signing certificate
+        run: |
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)"
+          "$APKSIGNER" verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk | tee signing-certificate.txt
+          grep -Eqi 'SHA-1 digest: 0145a91d8fa8c0ca0ebeffcb0f21df4d8cdaddb2' signing-certificate.txt
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

@@ -1,6 +1,6 @@
 # Basketball Practice Planner
 
-A mobile-first basketball practice planner built with static HTML, CSS, and JavaScript. No build step or backend is required. Data is stored locally in the browser.
+A mobile-first basketball practice planner built with static HTML, CSS, and JavaScript. The web app is served as a static site; Firebase Authentication and Cloud Firestore provide account-based sync, while local storage keeps a copy on the current device.
 
 **Live app:** https://mattswymer.github.io/basketball-practice-planner/
 
@@ -25,11 +25,16 @@ A rotation contains multiple stations. Groups begin at different stations and mo
 - Review planned time by skill and filter practice history by date.
 - A drill's full duration counts toward every skill tag. A five-minute drill tagged Shooting and Dribbling contributes five minutes to each skill.
 
+## Accounts and data
+- Sign in with Google or email/password to use the Firebase-backed account.
+- Signed-in planner state is stored in Cloud Firestore under the user's account and synchronized through the app.
+- The app also keeps local browser data and can be opened offline on the current device. Local-only data does not automatically move between devices; use a JSON backup to transfer it.
+
 ## Equipment, PDF, and backups
 - Equipment totals account for per-player quantities and simultaneous station activities.
 - PDF exports include schedule timing, skills, equipment, notes, and instructions.
 - JSON backups include teams, players, plans, drills, skills, colors, and group assignments.
-- Data stays in the current browser and does not sync automatically between devices.
+- Keep a downloaded JSON backup before restoring or moving data.
 
 ## Project structure
 | Path | Purpose |
@@ -46,6 +51,9 @@ A rotation contains multiple stations. Groups begin at different stations and mo
 | `js/services/export.js` | PDF and JSON backup/import |
 | `js/data/drills.js` | Built-in drills and skill colors |
 | `vendor/` | Bundled PDF library |
+| `.github/workflows/android-apk.yml` | Android APK build and signing verification |
+| `.github/scripts/generate-android-icons.py` | Generate Android launcher icon resources |
+| `.github/assets/app-icon.webp.b64` | Source artwork for Android launcher icons |
 | `manifest.webmanifest`, `service-worker.js`, `icons/` | PWA and offline support |
 
 ## Deployment
@@ -53,3 +61,17 @@ Deploy the repository root from the `main` branch using GitHub Pages. Open the p
 
 ## Data migration
 Saved data is normalized on startup. Legacy station data is migrated into the current station/activity model where possible. A pre-migration snapshot is retained in local storage; a downloaded JSON backup is still the recommended recovery copy.
+
+
+## Android APK
+
+The **Build Android APK** GitHub Actions workflow creates a sideloadable debug APK when changes are pushed to `main`, `android-apk`, or `android-google-auth`, or when run manually. Download the `basketball-practice-planner-android` artifact from the completed workflow run and extract the APK.
+
+The workflow requires two repository Actions secrets:
+
+- `FIREBASE_ANDROID_GOOGLE_SERVICES_JSON`: Base64-encoded Firebase `google-services.json` for the registered Android package.
+- `ANDROID_DEBUG_KEYSTORE_BASE64`: Base64-encoded persistent Android debug keystore.
+
+The keystore must remain stable. Its SHA-1 fingerprint must be registered on the Android app in Firebase Project settings, and the downloaded `google-services.json` must contain the matching Android OAuth client and web OAuth client. The workflow verifies the configuration before building and checks the **finished APK's** signing certificate after Gradle completes.
+
+This workflow produces a debug APK for testing and sideloading; it is not a Play Store release build.
