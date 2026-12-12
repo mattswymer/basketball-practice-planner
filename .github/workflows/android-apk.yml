@@ -82,8 +82,11 @@ jobs:
             echo "::error::Add the ANDROID_DEBUG_KEYSTORE_BASE64 repository secret."
             exit 1
           fi
-          mkdir -p "$HOME/.android"
+          mkdir -p "$HOME/.android" android/app
           printf '%s' "$ANDROID_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
+          cp "$HOME/.android/debug.keystore" android/app/debug.keystore
+          echo "Signing certificate configured:"
+          keytool -list -v -keystore android/app/debug.keystore -alias androiddebugkey -storepass android -keypass android | grep 'SHA1:'
 
       - name: Build debug APK
         run: |
