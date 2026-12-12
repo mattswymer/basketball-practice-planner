@@ -1,4 +1,5 @@
-import { state, activeTeam, activePlan, flattenDrills, skillColor, durationLabel, totalPracticeMinutes, equipmentTotals, clockLabel, blockMinutes } from "../core/store.js";
+import { state, activeTeam, activePlan, skillColor, durationLabel, totalPracticeMinutes, equipmentTotals } from "../core/store.js";
+import { saveOrShareFile } from "./platform.js";
 function colorHex(hex) {
   const value=String(hex||"#52758a").replace("#","");
   return [0,2,4].map(i=>parseInt(value.slice(i,i+2),16)||80);
@@ -11,7 +12,7 @@ function colorForTags(tags=[]) {
   if(!colors.length)return "#52758a";
   return "#"+[0,2,4].map(i=>Math.round(colors.reduce((sum,value)=>sum+parseInt(value.slice(i,i+2),16),0)/colors.length).toString(16).padStart(2,"0")).join("");
 }
-export function exportPracticePDF() {
+export async function exportPracticePDF() {
   const plan=activePlan(),team=activeTeam();
   if(!plan)return {ok:false,message:"Open a practice plan first."};
   const PDF=window.jspdf?.jsPDF;
@@ -129,14 +130,40 @@ export function exportPracticePDF() {
   }
   let output=build("a4");
   if(output.pages>1)output=build("a3");
-  output.doc.save((safeName(team?.name)||"Team")+"_"+(safeName(plan.date)||"No-Date")+".pdf");
-  return {ok:true,format:output.format,pages:output.pages,entries:sequence};
+  const fileName=(safeName(team?.name)||"Team")+"_"+(safeName(plan.date)||"No-Date")+".pdf";
+  const dataUri=output.doc.output("datauristring");
+  const base64=dataUri.slice(dataUri.indexOf(",")+1);
+  const delivery=await saveOrShareFile({
+    fileName,
+    data:base64,
+    base64:true,
+    mimeType:"application/pdf",
+    title:"Practice plan PDF",
+    text:(team?.name||"Team")+" · "+(plan.name||"Practice plan")
+  });
+  return {ok:true,format:output.format,pages:output.pages,entries:sequence,delivery};
 }
 
-export function exportBackup() {
+export async function exportBackup() {
   const data={app:"basketball-practice-planner",version:4,exportedAt:new Date().toISOString(),teams:state.teams,activeTeamId:state.activeTeamId,drillBank:state.drillBank,plansByTeam:state.plansByTeam,activePlanIds:state.activePlanIds,skills:state.skills,skillColors:state.skillColors};
-  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));
-  const a=document.createElement("a");a.href=url;a.download="basketball-practice-backup.json";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
+  await saveOrShareFile({
+    fileName:"basketball-practice-backup.json",
+    data:JSON.stringify(data,null,2),
+    mimeType:"application/json",
+    title:"Planner backup",
+    text:"Basketball Practice Planner backup"
+  });
+}
+
+export async function exportDrillLibrary() {
+  const data={app:"basketball-practice-planner-drills",version:1,exportedAt:new Date().toISOString(),drills:state.drillBank};
+  await saveOrShareFile({
+    fileName:"basketball-drills.json",
+    data:JSON.stringify(data,null,2),
+    mimeType:"application/json",
+    title:"Drill library",
+    text:"Basketball Practice Planner drill library"
+  });
 }
 export async function importBackup(file) {
   if(!file||file.size>8000000) throw new Error("Backup file is too large or missing.");
