@@ -1,0 +1,16 @@
+# Generated build output
+node_modules/
+www/
+android/
+dist/
+
+# Local Android signing material and build artifacts
+*.apk
+*.aab
+*.jks
+*.keystore
+
+# Editor and operating-system files
+.idea/
+.DS_Store
+Thumbs.db
