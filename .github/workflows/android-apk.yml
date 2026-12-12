@@ -44,8 +44,9 @@ jobs:
 
       - name: Generate Android launcher icons
         run: |
-          python3 -m pip install --user pillow
-          python3 .github/scripts/generate-android-icons.py
+          python3 -m venv /tmp/icon-env
+          /tmp/icon-env/bin/pip install pillow
+          /tmp/icon-env/bin/python .github/scripts/generate-android-icons.py
 
       - name: Configure Firebase Android resources
         env:
