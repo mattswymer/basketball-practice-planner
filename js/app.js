@@ -6,7 +6,9 @@ import {
  renderApp,renderBankPicker,renderOnePlan,renderOneTeam,renderEquipment,renderPracticeBankPanel,renderEditorTags,
  renderEditorEquipment,renderEditorSteps,renderStationEditor,renderGroupBoard,renderSkillManager
 } from "./ui/render.js";
-import {exportPracticePDF,exportBackup,importBackup} from "./services/export.js";
+import {exportPracticePDF,exportBackup,exportDrillLibrary,importBackup} from "./services/export.js";
+import { Capacitor } from "@capacitor/core";
+import { App } from "@capacitor/app";
 import * as practice from "./features/practice.js";
 import * as teams from "./features/teams.js";
 import * as grouping from "./features/groups.js";
@@ -453,17 +455,32 @@ function registerEvents(){
  $("plan-equipment").addEventListener("click",openEquipment);
  $("equipment-done").addEventListener("click",()=>{const shouldStart=pendingLiveStart;pendingLiveStart=false;close("equipment-sheet");if(shouldStart)beginLive();});
  $("equipment-sheet").addEventListener("close",()=>{pendingLiveStart=false;$("equipment-done").textContent="Done";});
- const pdf=()=>{const result=exportPracticePDF();if(!result.ok)toast(result.message);else if(result.overflow)toast("PDF saved, but a drill’s instructions may exceed the printable area. Shorten that drill’s notes.");else toast("PDF saved · "+result.pages+" page"+(result.pages===1?"":"s"));};
+ const pdf=async()=>{
+  try{
+   const result=await exportPracticePDF();
+   if(!result.ok)return toast(result.message);
+   if(result.overflow)toast("PDF shared, but a drill’s instructions may exceed the printable area. Shorten that drill’s notes.");
+   else toast((result.delivery?.method==="share"?"Share sheet opened":"PDF downloaded")+" · "+result.pages+" page"+(result.pages===1?"":"s"));
+  }catch(error){console.error("PDF export failed",error);toast(error.message||"Could not export the PDF.");}
+ };
  $("plan-pdf").addEventListener("click",pdf);
  $("header-menu").addEventListener("click",()=>show("backup-sheet"));
- $("export-backup").addEventListener("click",()=>{exportBackup();close("backup-sheet");toast("Backup downloaded.");});
+ $("export-backup").addEventListener("click",async()=>{
+  const button=$("export-backup");button.disabled=true;
+  try{await exportBackup();close("backup-sheet");toast(Capacitor.isNativePlatform()?"Share sheet opened":"Backup downloaded.");}
+  catch(error){console.error("Backup export failed",error);toast(error.message||"Could not export the backup.");}
+  finally{button.disabled=false;}
+ });
  $("import-backup").addEventListener("click",()=>$("backup-file").click());
  $("backup-file").addEventListener("change",backupRestore);
  $("practice-bank-search").addEventListener("input",renderPracticeBankPanel);$("practice-bank-tag-options").addEventListener("change",renderPracticeBankPanel);$("practice-bank-sort").addEventListener("change",renderPracticeBankPanel);
  $("drill-search").addEventListener("input",renderApp);$("drill-tag-options").addEventListener("change",renderApp);$("drill-sort").addEventListener("change",renderApp);
  $("bank-search").addEventListener("input",renderBankPicker);$("bank-tag-options").addEventListener("change",renderBankPicker);$("bank-sort").addEventListener("change",renderBankPicker);$("bank-new-drill").addEventListener("click",()=>openDrillEditor("new-from-bank"));
  $("new-bank-drill").addEventListener("click",()=>openDrillEditor("new"));
- $("export-drills").addEventListener("click",()=>{const data={app:"basketball-practice-planner-drills",version:1,drills:state.drillBank};const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="basketball-drills.json";a.click();URL.revokeObjectURL(url);toast("Drill library exported.");});
+ $("export-drills").addEventListener("click",async()=>{
+  try{await exportDrillLibrary();toast(Capacitor.isNativePlatform()?"Share sheet opened":"Drill library downloaded.");}
+  catch(error){console.error("Drill export failed",error);toast(error.message||"Could not export the drill library.");}
+ });
  $("import-drills").addEventListener("click",()=>$("drill-import-file").click());
  $("drill-import-file").addEventListener("change",async event=>{const file=event.target.files?.[0];if(!file)return;try{if(file.size>5000000)throw new Error("File is too large.");const data=JSON.parse(await file.text()),items=Array.isArray(data)?data:data.drills;if(!Array.isArray(items))throw new Error("This file does not contain a drill library.");const clean=items.filter(x=>x&&typeof x.name==="string").map(x=>normalizeDrill({...x,id:uid("drill"),source:"custom",grouping:{groups:[]}}));if(!clean.length)throw new Error("No valid drills found.");remember();const names=new Set(state.drillBank.map(d=>d.name.toLowerCase()));const unique=clean.filter(d=>!names.has(d.name.toLowerCase()));state.drillBank.push(...unique);persist();renderApp();toast("Imported "+unique.length+" drill"+(unique.length===1?"":"s")+".");}catch(error){toast(error.message||"Could not import drills.");}finally{event.target.value="";}});
  $("drill-form").addEventListener("submit",saveDrill);$("delete-drill").addEventListener("click",deleteEditorDrill);
@@ -536,7 +553,7 @@ function registerEvents(){
   }
  });
  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&state.live.active&&!wakeLock)requestWakeLock();});
- if("serviceWorker"in navigator)navigator.serviceWorker.register("./service-worker.js").catch(()=>{});
+ if(!Capacitor.isNativePlatform()&&"serviceWorker"in navigator)navigator.serviceWorker.register("./service-worker.js").catch(error=>console.warn("Service worker registration failed",error));
 }
 
 // ── Cloud account and synchronization ──────────────────────────────────────
@@ -583,9 +600,21 @@ function friendlyAuthError(error){
  };
  return messages[error?.code]||error?.message||"Something went wrong. Please try again.";
 }
+function registerAndroidBackButton(){
+ if(!Capacitor.isNativePlatform())return;
+ App.addListener("backButton",()=>{
+  const dialogs=[...document.querySelectorAll("dialog[open]")];
+  if(dialogs.length){dialogs[dialogs.length-1].close();return;}
+  if(state.live.active){pendingExitView="plans-list";pendingExitTeamId=null;show("exit-live-sheet");return;}
+  if(state.view==="plans"&&state.planDetailOpen){state.planDetailOpen=false;renderApp();return;}
+  if(state.view!=="plans"){state.view="plans";state.planDetailOpen=false;renderApp();return;}
+  App.exitApp();
+ }).catch(error=>console.warn("Android back-button handler unavailable",error));
+}
 function registerAppOnce(){
  if(eventsRegistered)return;
  registerEvents();
+ registerAndroidBackButton();
  eventsRegistered=true;
  $("sign-out").addEventListener("click",async()=>{
   if(!cloudApi||!signedInUser)return;
