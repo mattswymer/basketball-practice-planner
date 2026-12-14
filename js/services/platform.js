@@ -2,7 +2,13 @@ import { Capacitor } from "@capacitor/core";
 import { Directory, Encoding, Filesystem } from "@capacitor/filesystem";
 import { Share } from "@capacitor/share";
 
-export const isNativeApp = () => Capacitor.getPlatform() !== "web";
+export const isNativeApp = () => {
+  const platform = Capacitor.getPlatform();
+  return platform !== "web" ||
+    (Capacitor.isPluginAvailable("App") &&
+     Capacitor.isPluginAvailable("Filesystem") &&
+     Capacitor.isPluginAvailable("Share"));
+};
 
 function downloadInBrowser(fileName, data, mimeType, base64 = false) {
   let content = data;
@@ -70,7 +76,7 @@ export async function saveOrShareFile({
   await Share.share({
     title: title || fileName,
     text: text || "",
-    files: [uri],
+    url: uri,
     dialogTitle: title || "Share file"
   });
 
