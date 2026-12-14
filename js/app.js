@@ -9,6 +9,7 @@ import {
 import {exportPracticePDF,exportBackup,exportDrillLibrary,importBackup} from "./services/export.js";
 import { Capacitor } from "@capacitor/core";
 import { App } from "@capacitor/app";
+import { Haptics, ImpactStyle } from "@capacitor/haptics";
 import * as practice from "./features/practice.js";
 import * as teams from "./features/teams.js";
 import * as grouping from "./features/groups.js";
@@ -170,11 +171,12 @@ function endLiveSession(showToast=true){practice.stopLive();releaseWakeLock();re
 function advanceLive(){
  const outcome=practice.advanceLive();
  if(!outcome.ok)return;
+ if(Capacitor.isNativePlatform())Haptics.impact({style:ImpactStyle.Light}).catch(()=>{});
  if(outcome.finished){releaseWakeLock();renderApp();toast("Practice finished.");return;}
  renderOnePlan();
  const nextId=outcome.next.activeDrillIds?.[0];if(nextId)document.querySelector('[data-drill-card="'+nextId+'"]')?.scrollIntoView({block:"center",behavior:"smooth"});
 }
-function previousLive(){if(practice.moveLive(-1)){renderOnePlan();const drillId=state.live.currentDrillIds?.[0];if(drillId)document.querySelector('[data-drill-card="'+drillId+'"]')?.scrollIntoView({block:"center",behavior:"smooth"});}}
+function previousLive(){if(practice.moveLive(-1)){if(Capacitor.isNativePlatform())Haptics.impact({style:ImpactStyle.Light}).catch(()=>{});renderOnePlan();const drillId=state.live.currentDrillIds?.[0];if(drillId)document.querySelector('[data-drill-card="'+drillId+'"]')?.scrollIntoView({block:"center",behavior:"smooth"});}}
 function openGroups(drillId){
  if(!grouping.openDrillGroups(drillId))return;
  renderGroupBoard();show("group-sheet");
@@ -567,6 +569,7 @@ let offlineDirtyData=null;
 let cloudSaveActive=false;
 let cloudActivation=0;
 let eventsRegistered=false;
+let androidBackHandlerRegistered=false;
 let creatingAccount=false;
 // Unique per open tab so another tab on the same device receives live updates.
 const clientId=crypto.randomUUID();
@@ -601,20 +604,33 @@ function friendlyAuthError(error){
  return messages[error?.code]||error?.message||"Something went wrong. Please try again.";
 }
 function registerAndroidBackButton(){
- if(!Capacitor.isNativePlatform())return;
+ if(!Capacitor.isNativePlatform()||androidBackHandlerRegistered)return;
+ androidBackHandlerRegistered=true;
  App.addListener("backButton",()=>{
   const dialogs=[...document.querySelectorAll("dialog[open]")];
   if(dialogs.length){dialogs[dialogs.length-1].close();return;}
-  if(state.live.active){pendingExitView="plans-list";pendingExitTeamId=null;show("exit-live-sheet");return;}
-  if(state.view==="plans"&&state.planDetailOpen){state.planDetailOpen=false;renderApp();return;}
-  if(state.view!=="plans"){state.view="plans";state.planDetailOpen=false;renderApp();return;}
+  const planDetail=$("plan-detail-view");
+  const planList=$("plans-list-view");
+  const detailIsVisible=!!planDetail&&!planDetail.hidden;
+  const listIsVisible=!!planList&&!planList.hidden;
+  if(state.live.active){
+   pendingExitView="plans-list";pendingExitTeamId=null;show("exit-live-sheet");return;
+  }
+  if(state.view==="plans"&&(detailIsVisible||state.planDetailOpen)){
+   state.planDetailOpen=false;renderApp();return;
+  }
+  if(state.view!=="plans"||!listIsVisible){
+   state.view="plans";state.planDetailOpen=false;renderApp();return;
+  }
   App.exitApp();
- }).catch(error=>console.warn("Android back-button handler unavailable",error));
+ }).catch(error=>{
+  androidBackHandlerRegistered=false;
+  console.error("Android back-button handler unavailable",error);
+ });
 }
 function registerAppOnce(){
  if(eventsRegistered)return;
  registerEvents();
- registerAndroidBackButton();
  eventsRegistered=true;
  $("sign-out").addEventListener("click",async()=>{
   if(!cloudApi||!signedInUser)return;
@@ -788,6 +804,7 @@ window.addEventListener("online",()=>{
 });
 
 async function startCloudApp(){
+ registerAndroidBackButton();
  showAuthMessage("Connecting to Firebase…",false);
  try{
   const module=await import("./services/cloud.js");
