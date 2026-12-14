@@ -14,7 +14,7 @@ export const isNativeApp = () =>
   isAndroidWebView() ||
   (Capacitor.isPluginAvailable("App") &&
    Capacitor.isPluginAvailable("Filesystem") &&
-   Capacitor.isPluginAvailable("Share");
+   Capacitor.isPluginAvailable("Share"));
 
 function downloadInBrowser(fileName, data, mimeType, base64 = false) {
   let content = data;
