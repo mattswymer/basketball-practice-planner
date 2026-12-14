@@ -40,7 +40,7 @@ jobs:
           cp -R css js icons vendor www/
           cp manifest.webmanifest service-worker.js www/
           npm init -y
-          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/app@7 @capacitor/filesystem@7 @capacitor/share@7 @capacitor-firebase/authentication@7 firebase@11 esbuild
+          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/app@7 @capacitor/filesystem@7 @capacitor/share@7 @capacitor/haptics@7 @capacitor-firebase/authentication@7 firebase@11 esbuild
           npx esbuild js/app.js --bundle --format=esm --outfile=www/app.bundle.js
 
       - name: Generate Android project
