@@ -2,13 +2,19 @@ import { Capacitor } from "@capacitor/core";
 import { Directory, Encoding, Filesystem } from "@capacitor/filesystem";
 import { Share } from "@capacitor/share";
 
-export const isNativeApp = () => {
-  const platform = Capacitor.getPlatform();
-  return platform !== "web" ||
-    (Capacitor.isPluginAvailable("App") &&
-     Capacitor.isPluginAvailable("Filesystem") &&
-     Capacitor.isPluginAvailable("Share"));
-};
+function isAndroidWebView() {
+  return typeof window !== "undefined" &&
+    window.location.hostname === "localhost" &&
+    /Android/i.test(navigator.userAgent) &&
+    /; wv\)/i.test(navigator.userAgent);
+}
+
+export const isNativeApp = () =>
+  Capacitor.getPlatform() !== "web" ||
+  isAndroidWebView() ||
+  (Capacitor.isPluginAvailable("App") &&
+   Capacitor.isPluginAvailable("Filesystem") &&
+   Capacitor.isPluginAvailable("Share");
 
 function downloadInBrowser(fileName, data, mimeType, base64 = false) {
   let content = data;
@@ -44,6 +50,18 @@ export async function saveOrShareFile({
   }
 
   if (!isNativeApp()) {
+    let content = data;
+    if (base64) {
+      const binary = atob(data);
+      const bytes = new Uint8Array(binary.length);
+      for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+      content = bytes;
+    }
+    const file = new File([content], fileName, { type: mimeType });
+    if (navigator.canShare?.({ files: [file] }) && navigator.share) {
+      await navigator.share({ files: [file], title: title || fileName, text: text || "" });
+      return { method: "share", platform: "web-share" };
+    }
     downloadInBrowser(fileName, data, mimeType, base64);
     return { method: "download", platform: Capacitor.getPlatform() };
   }
