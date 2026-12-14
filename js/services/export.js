@@ -146,7 +146,7 @@ export async function exportPracticePDF() {
 
 export async function exportBackup() {
   const data={app:"basketball-practice-planner",version:4,exportedAt:new Date().toISOString(),teams:state.teams,activeTeamId:state.activeTeamId,drillBank:state.drillBank,plansByTeam:state.plansByTeam,activePlanIds:state.activePlanIds,skills:state.skills,skillColors:state.skillColors};
-  await saveOrShareFile({
+  return saveOrShareFile({
     fileName:"basketball-practice-backup.json",
     data:JSON.stringify(data,null,2),
     mimeType:"application/json",
@@ -157,7 +157,7 @@ export async function exportBackup() {
 
 export async function exportDrillLibrary() {
   const data={app:"basketball-practice-planner-drills",version:1,exportedAt:new Date().toISOString(),drills:state.drillBank};
-  await saveOrShareFile({
+  return saveOrShareFile({
     fileName:"basketball-drills.json",
     data:JSON.stringify(data,null,2),
     mimeType:"application/json",
