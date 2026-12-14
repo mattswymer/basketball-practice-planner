@@ -9,6 +9,7 @@ import {
 import {exportPracticePDF,exportBackup,exportDrillLibrary,importBackup} from "./services/export.js";
 import { Capacitor } from "@capacitor/core";
 import { App } from "@capacitor/app";
+import { isNativeApp } from "./services/platform.js";
 import { Haptics, ImpactStyle } from "@capacitor/haptics";
 import * as practice from "./features/practice.js";
 import * as teams from "./features/teams.js";
@@ -171,12 +172,12 @@ function endLiveSession(showToast=true){practice.stopLive();releaseWakeLock();re
 function advanceLive(){
  const outcome=practice.advanceLive();
  if(!outcome.ok)return;
- if(Capacitor.isNativePlatform())Haptics.impact({style:ImpactStyle.Light}).catch(()=>{});
+ if(isNativeApp())Haptics.impact({style:ImpactStyle.Light}).catch(()=>navigator.vibrate?.(12));
  if(outcome.finished){releaseWakeLock();renderApp();toast("Practice finished.");return;}
  renderOnePlan();
  const nextId=outcome.next.activeDrillIds?.[0];if(nextId)document.querySelector('[data-drill-card="'+nextId+'"]')?.scrollIntoView({block:"center",behavior:"smooth"});
 }
-function previousLive(){if(practice.moveLive(-1)){if(Capacitor.isNativePlatform())Haptics.impact({style:ImpactStyle.Light}).catch(()=>{});renderOnePlan();const drillId=state.live.currentDrillIds?.[0];if(drillId)document.querySelector('[data-drill-card="'+drillId+'"]')?.scrollIntoView({block:"center",behavior:"smooth"});}}
+function previousLive(){if(practice.moveLive(-1)){if(isNativeApp())Haptics.impact({style:ImpactStyle.Light}).catch(()=>navigator.vibrate?.(12));renderOnePlan();const drillId=state.live.currentDrillIds?.[0];if(drillId)document.querySelector('[data-drill-card="'+drillId+'"]')?.scrollIntoView({block:"center",behavior:"smooth"});}}
 function openGroups(drillId){
  if(!grouping.openDrillGroups(drillId))return;
  renderGroupBoard();show("group-sheet");
@@ -469,7 +470,7 @@ function registerEvents(){
  $("header-menu").addEventListener("click",()=>show("backup-sheet"));
  $("export-backup").addEventListener("click",async()=>{
   const button=$("export-backup");button.disabled=true;
-  try{await exportBackup();close("backup-sheet");toast(Capacitor.isNativePlatform()?"Share sheet opened":"Backup downloaded.");}
+  try{const delivery=await exportBackup();close("backup-sheet");toast(delivery.method==="share"?"Share sheet opened":"Backup downloaded.");}
   catch(error){console.error("Backup export failed",error);toast(error.message||"Could not export the backup.");}
   finally{button.disabled=false;}
  });
@@ -480,7 +481,7 @@ function registerEvents(){
  $("bank-search").addEventListener("input",renderBankPicker);$("bank-tag-options").addEventListener("change",renderBankPicker);$("bank-sort").addEventListener("change",renderBankPicker);$("bank-new-drill").addEventListener("click",()=>openDrillEditor("new-from-bank"));
  $("new-bank-drill").addEventListener("click",()=>openDrillEditor("new"));
  $("export-drills").addEventListener("click",async()=>{
-  try{await exportDrillLibrary();toast(Capacitor.isNativePlatform()?"Share sheet opened":"Drill library downloaded.");}
+  try{const delivery=await exportDrillLibrary();toast(delivery.method==="share"?"Share sheet opened":"Drill library downloaded.");}
   catch(error){console.error("Drill export failed",error);toast(error.message||"Could not export the drill library.");}
  });
  $("import-drills").addEventListener("click",()=>$("drill-import-file").click());
@@ -603,30 +604,36 @@ function friendlyAuthError(error){
  };
  return messages[error?.code]||error?.message||"Something went wrong. Please try again.";
 }
-function registerAndroidBackButton(){
- if(!Capacitor.isNativePlatform()||androidBackHandlerRegistered)return;
- androidBackHandlerRegistered=true;
- App.addListener("backButton",()=>{
-  const dialogs=[...document.querySelectorAll("dialog[open]")];
-  if(dialogs.length){dialogs[dialogs.length-1].close();return;}
-  const planDetail=$("plan-detail-view");
-  const planList=$("plans-list-view");
-  const detailIsVisible=!!planDetail&&!planDetail.hidden;
-  const listIsVisible=!!planList&&!planList.hidden;
-  if(state.live.active){
-   pendingExitView="plans-list";pendingExitTeamId=null;show("exit-live-sheet");return;
-  }
-  if(state.view==="plans"&&(detailIsVisible||state.planDetailOpen)){
-   state.planDetailOpen=false;renderApp();return;
-  }
-  if(state.view!=="plans"||!listIsVisible){
-   state.view="plans";state.planDetailOpen=false;renderApp();return;
-  }
-  App.exitApp();
- }).catch(error=>{
+async function registerAndroidBackButton(){
+ if(!isNativeApp()||androidBackHandlerRegistered)return;
+ try{
+  await App.addListener("backButton",()=>{
+   const dialogs=[...document.querySelectorAll("dialog[open]")];
+   if(dialogs.length){dialogs[dialogs.length-1].close();return;}
+   if(state.live.active){
+    pendingExitView="plans-list";pendingExitTeamId=null;show("exit-live-sheet");return;
+   }
+   const planDetail=$("plan-detail-view");
+   const detailIsVisible=!!planDetail&&!planDetail.hidden;
+   if(state.view==="plans"&&detailIsVisible){
+    state.planDetailOpen=false;
+    renderApp();
+    return;
+   }
+   if(state.view!=="plans"){
+    state.view="plans";state.planDetailOpen=false;renderApp();return;
+   }
+   if(state.planDetailOpen){
+    state.planDetailOpen=false;renderApp();return;
+   }
+   await App.exitApp();
+  });
+  androidBackHandlerRegistered=true;
+ }catch(error){
   androidBackHandlerRegistered=false;
-  console.error("Android back-button handler unavailable",error);
- });
+  console.error("Android back-button registration failed",error);
+  toast("Android back navigation could not be initialized.");
+ }
 }
 function registerAppOnce(){
  if(eventsRegistered)return;
