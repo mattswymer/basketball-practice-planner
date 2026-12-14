@@ -607,7 +607,7 @@ function friendlyAuthError(error){
 async function registerAndroidBackButton(){
  if(!isNativeApp()||androidBackHandlerRegistered)return;
  try{
-  await App.addListener("backButton",()=>{
+  await App.addListener("backButton",async()=>{
    const dialogs=[...document.querySelectorAll("dialog[open]")];
    if(dialogs.length){dialogs[dialogs.length-1].close();return;}
    if(state.live.active){
@@ -811,7 +811,7 @@ window.addEventListener("online",()=>{
 });
 
 async function startCloudApp(){
- registerAndroidBackButton();
+ await registerAndroidBackButton();
  showAuthMessage("Connecting to Firebase…",false);
  try{
   const module=await import("./services/cloud.js");
