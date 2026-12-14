@@ -2,7 +2,7 @@ import { Capacitor } from "@capacitor/core";
 import { Directory, Encoding, Filesystem } from "@capacitor/filesystem";
 import { Share } from "@capacitor/share";
 
-export const isNativeApp = () => Capacitor.isNativePlatform();
+export const isNativeApp = () => Capacitor.getPlatform() !== "web";
 
 function downloadInBrowser(fileName, data, mimeType, base64 = false) {
   let content = data;
@@ -39,10 +39,14 @@ export async function saveOrShareFile({
 
   if (!isNativeApp()) {
     downloadInBrowser(fileName, data, mimeType, base64);
-    return { method: "download" };
+    return { method: "download", platform: Capacitor.getPlatform() };
   }
 
-  await Filesystem.writeFile({
+  if (!Capacitor.isPluginAvailable("Filesystem") || !Capacitor.isPluginAvailable("Share")) {
+    throw new Error("Android file sharing isn't available in this build. Reinstall the latest app build.");
+  }
+
+  const saved = await Filesystem.writeFile({
     path: fileName,
     data,
     directory: Directory.Cache,
@@ -50,10 +54,18 @@ export async function saveOrShareFile({
     ...(base64 ? {} : { encoding: Encoding.UTF8 })
   });
 
-  const { uri } = await Filesystem.getUri({
+  const uri = saved.uri || (await Filesystem.getUri({
     directory: Directory.Cache,
     path: fileName
+  })).uri;
+
+  if (!uri) throw new Error("Android saved the export but did not return a shareable file.");
+
+  const stat = await Filesystem.stat({
+    path: fileName,
+    directory: Directory.Cache
   });
+  if (!stat.size) throw new Error("The exported file is empty.");
 
   await Share.share({
     title: title || fileName,
@@ -62,5 +74,5 @@ export async function saveOrShareFile({
     dialogTitle: title || "Share file"
   });
 
-  return { method: "share", uri };
+  return { method: "share", uri, size: stat.size, platform: Capacitor.getPlatform() };
 }
